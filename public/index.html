@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Webgate</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%234f46e5'/><path d='M18 32h28M32 18v28' stroke='white' stroke-width='6' stroke-linecap='round'/><circle cx='32' cy='32' r='10' fill='%234f46e5' stroke='white' stroke-width='5'/></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (only thing rendered before authentication) -->
+  <div id="auth-view" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+          <rect x="3" y="3" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.2"/>
+          <rect x="18" y="3" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.2"/>
+          <rect x="3" y="18" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.2"/>
+          <rect x="18" y="18" width="11" height="11" rx="3" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="2.2"/>
+        </svg>
+      </div>
+      <h1 class="auth-title">Webgate</h1>
+      <p class="auth-subtitle">私有服务传送门与多节点路由管理</p>
+      <form id="login-form" class="auth-form" autocomplete="on">
+        <div>
+          <label class="field-label" for="login-username">管理员账号</label>
+          <input
+            id="login-username"
+            type="text"
+            class="input"
+            placeholder="请输入账号"
+            autocomplete="username"
+            required
+          />
+        </div>
+        <div>
+          <label class="field-label" for="login-password">访问密码</label>
+          <div class="password-wrap">
+            <input
+              id="login-password"
+              type="password"
+              class="input"
+              placeholder="请输入密码"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" id="toggle-login-pwd" class="icon-btn-inline" title="显示/隐藏密码">👁</button>
+          </div>
+        </div>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">登录进入门户</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Portal App (loaded only after auth) -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+              <rect x="3" y="3" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.3"/>
+              <rect x="18" y="3" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.3"/>
+              <rect x="3" y="18" width="11" height="11" rx="3" stroke="currentColor" stroke-width="2.3"/>
+              <rect x="18" y="18" width="11" height="11" rx="3" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="2.3"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1 id="site-title">Webgate</h1>
+              <span id="stats-badge" class="pill-muted">0 服务</span>
+            </div>
+            <p id="site-subtitle" class="brand-subtitle"></p>
+          </div>
+        </div>
+
+        <div class="search-wrap">
+          <span class="search-icon">⌕</span>
+          <input
+            id="search-input"
+            type="search"
+            class="search-input"
+            placeholder="搜索服务名、域名、子路径、端口、服务器、备注..."
+            autocomplete="off"
+          />
+          <kbd class="search-kbd">/</kbd>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-add-service" class="btn btn-primary" title="新增服务">
+            <span>＋</span> 新增服务
+          </button>
+          <button id="btn-caddy-sync" class="btn btn-secondary" title="扫描并同步本机 Caddy 路由">
+            ↻ Caddy 同步
+          </button>
+          <button id="btn-check-all" class="btn btn-secondary" title="探测所有服务在线状态">
+            ● 在线探测
+          </button>
+          <button id="btn-manage" class="btn btn-secondary" title="分组、服务器、备份与安全设置">
+            ⚙ 后台管理
+          </button>
+          <button id="btn-theme" class="btn btn-icon" title="切换亮色/暗色主题">◐</button>
+          <button id="btn-logout" class="btn btn-icon btn-danger-ghost" title="退出登录">⎋</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Filter & View Toolbar -->
+      <section class="toolbar">
+        <div class="filter-rows">
+          <div class="filter-row">
+            <span class="filter-label">分组</span>
+            <div id="group-filters" class="chip-list"></div>
+          </div>
+          <div class="filter-row">
+            <span class="filter-label">服务器</span>
+            <div id="server-filters" class="chip-list"></div>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <label class="toggle-chip" title="显示本地 Upstream 端口信息">
+            <input type="checkbox" id="toggle-upstream" checked />
+            <span>端口</span>
+          </label>
+          <div class="segmented" role="group" aria-label="视图切换">
+            <button id="view-grid" class="seg-btn active" title="卡片视图">卡片</button>
+            <button id="view-table" class="seg-btn" title="列表视图">列表</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pinned Section -->
+      <section id="pinned-section" class="section-block hidden">
+        <div class="section-head">
+          <h2>★ 常用置顶</h2>
+          <span id="pinned-count" class="section-count"></span>
+        </div>
+        <div id="pinned-grid" class="cards-grid"></div>
+      </section>
+
+      <!-- Main Services Container -->
+      <section id="services-container" class="section-block"></section>
+
+      <!-- Empty State -->
+      <section id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">🧭</div>
+        <h3>没有找到匹配的服务</h3>
+        <p>尝试更换搜索关键词或筛选条件，也可以直接新增服务或从本机 Caddyfile 导入。</p>
+        <div class="empty-actions">
+          <button id="btn-reset-filters" class="btn btn-secondary">重置筛选</button>
+          <button id="btn-empty-add" class="btn btn-primary">＋ 新增服务</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Add / Edit Service -->
+  <div id="modal-service" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="modal-service-title">新增服务</h2>
+        <button class="modal-close" data-close-modal="modal-service">✕</button>
+      </div>
+      <form id="service-form" class="modal-body">
+        <input type="hidden" id="svc-id" />
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="field-label" for="svc-name">服务名称 *</label>
+            <input id="svc-name" class="input" placeholder="例如：R2Drop 文件传输" required />
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="svc-url">访问地址 (URL) *</label>
+            <input id="svc-url" class="input mono" placeholder="https://studio.lvyrix.com/r2/" required />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="field-label" for="svc-group">所属分组</label>
+            <select id="svc-group" class="input"></select>
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="svc-server">所属服务器</label>
+            <select id="svc-server" class="input"></select>
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="svc-upstream">Upstream / 端口 (可选)</label>
+            <input id="svc-upstream" class="input mono" placeholder="127.0.0.1:18090" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="field-label" for="svc-icon">图标 (Emoji)</label>
+            <div class="emoji-row">
+              <input id="svc-icon" class="input emoji-input" value="🔗" maxlength="12" />
+              <div class="emoji-presets" id="emoji-presets"></div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="svc-color">强调色</label>
+            <div class="color-row">
+              <input id="svc-color" type="color" class="color-input" value="#6366f1" />
+              <div class="color-presets" id="color-presets"></div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="svc-sort">排序权重 (越小越靠前)</label>
+            <input id="svc-sort" type="number" class="input" value="100" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="svc-desc">简短描述</label>
+          <input id="svc-desc" class="input" placeholder="一句话说明这个服务是做什么的" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="svc-tags">标签 (逗号或空格分隔)</label>
+          <input id="svc-tags" class="input" placeholder="api, caddy, us" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="svc-notes">详细备注 (用途、路径说明、账号提示等)</label>
+          <textarea id="svc-notes" class="input textarea" rows="3" placeholder="记录常用路径、端口说明、登录方式提示等..."></textarea>
+        </div>
+
+        <div class="checkbox-row">
+          <label class="check-label">
+            <input type="checkbox" id="svc-pinned" />
+            <span>置顶到「常用置顶」区域</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="svc-newtab" checked />
+            <span>在新标签页打开</span>
+          </label>
+        </div>
+
+        <div id="service-form-error" class="form-error hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-delete-in-modal" class="btn btn-danger hidden">删除服务</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-service">取消</button>
+            <button type="submit" class="btn btn-primary">保存服务</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Caddy Route Sync -->
+  <div id="modal-caddy" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2>Caddy 路由自动扫描与同步</h2>
+          <p id="caddy-path-hint" class="modal-subtitle mono"></p>
+        </div>
+        <button class="modal-close" data-close-modal="modal-caddy">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="caddy-sync-status" class="info-banner">正在扫描本机 Caddyfile...</div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 36px"><input type="checkbox" id="caddy-select-all" checked /></th>
+                <th>状态</th>
+                <th>推荐名称</th>
+                <th>路由地址</th>
+                <th>Upstream</th>
+              </tr>
+            </thead>
+            <tbody id="caddy-routes-tbody"></tbody>
+          </table>
+        </div>
+        <div id="caddy-missing-box" class="missing-box hidden">
+          <h4>以下已导入路由在当前 Caddyfile 中未检测到：</h4>
+          <div id="caddy-missing-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-caddy-rescan" class="btn btn-secondary">↻ 重新扫描</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-caddy">关闭</button>
+          <button type="button" id="btn-caddy-apply" class="btn btn-primary">同步选中路由</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Management (Groups / Servers / Backup / Security) -->
+  <div id="modal-manage" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <h2>后台管理中心</h2>
+        <button class="modal-close" data-close-modal="modal-manage">✕</button>
+      </div>
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="tab-groups">分组管理</button>
+        <button class="tab-btn" data-tab="tab-servers">服务器节点</button>
+        <button class="tab-btn" data-tab="tab-backup">导出与备份</button>
+        <button class="tab-btn" data-tab="tab-security">站点与安全</button>
+      </div>
+      <div class="modal-body">
+        <!-- Tab: Groups -->
+        <div id="tab-groups" class="tab-panel active">
+          <form id="group-form" class="inline-form">
+            <input type="hidden" id="grp-id" />
+            <input id="grp-icon" class="input emoji-input-sm" value="📁" title="图标" />
+            <input id="grp-name" class="input" placeholder="分组名称（如：监控与日志）" required />
+            <input id="grp-color" type="color" class="color-input" value="#6366f1" title="颜色" />
+            <input id="grp-sort" type="number" class="input sort-input" value="50" title="排序" />
+            <button type="submit" id="grp-submit-btn" class="btn btn-primary">添加分组</button>
+            <button type="button" id="grp-cancel-btn" class="btn btn-secondary hidden">取消编辑</button>
+          </form>
+          <div id="groups-manage-list" class="manage-list"></div>
+        </div>
+
+        <!-- Tab: Servers -->
+        <div id="tab-servers" class="tab-panel hidden">
+          <form id="server-form" class="server-edit-form">
+            <input type="hidden" id="srv-id" />
+            <div class="form-grid-3">
+              <input id="srv-name" class="input" placeholder="服务器名称（如：香港 VPS / Oracle）" required />
+              <input id="srv-host" class="input mono" placeholder="主机名或 IP（可选）" />
+              <input id="srv-location" class="input" placeholder="区域/机房（如：Tokyo / US）" />
+            </div>
+            <div class="inline-form">
+              <input id="srv-notes" class="input" placeholder="备注（如：部署了哪些核心服务、SSH 别名等）" />
+              <input id="srv-color" type="color" class="color-input" value="#10b981" title="颜色" />
+              <input id="srv-sort" type="number" class="input sort-input" value="40" title="排序" />
+              <button type="submit" id="srv-submit-btn" class="btn btn-primary">添加服务器</button>
+              <button type="button" id="srv-cancel-btn" class="btn btn-secondary hidden">取消编辑</button>
+            </div>
+          </form>
+          <div id="servers-manage-list" class="manage-list"></div>
+        </div>
+
+        <!-- Tab: Backup -->
+        <div id="tab-backup" class="tab-panel hidden">
+          <div class="settings-card">
+            <h3>导出配置备份</h3>
+            <p class="muted">将所有服务、分组、服务器节点及站点配置导出为 JSON 文件，便于迁移或存档。</p>
+            <button id="btn-export-json" class="btn btn-primary">⬇ 下载 JSON 备份</button>
+          </div>
+          <div class="settings-card">
+            <h3>从 JSON 恢复 / 导入</h3>
+            <p class="muted">选择之前导出的 JSON 备份文件，支持「合并新增」或「覆盖全部」。</p>
+            <div class="inline-form">
+              <input type="file" id="import-file" accept=".json,application/json" class="input" />
+              <label class="check-label">
+                <input type="checkbox" id="import-replace" />
+                <span>清空并完全覆盖现有数据</span>
+              </label>
+              <button id="btn-import-json" class="btn btn-secondary">⬆ 执行导入</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Security & Settings -->
+        <div id="tab-security" class="tab-panel hidden">
+          <form id="settings-form" class="settings-card">
+            <h3>门户基础设置</h3>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="field-label" for="set-title">门户标题</label>
+                <input id="set-title" class="input" required />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="set-subtitle">副标题</label>
+                <input id="set-subtitle" class="input" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="set-caddyfile">本机 Caddyfile 路径</label>
+              <input id="set-caddyfile" class="input mono" />
+            </div>
+            <button type="submit" class="btn btn-primary">保存基础设置</button>
+          </form>
+
+          <form id="password-form" class="settings-card">
+            <h3>管理员账号与密码安全</h3>
+            <p class="muted">修改账号或密码后，其他已登录设备将自动下线。如仅修改账号，新密码留空即可。</p>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="field-label" for="cred-username">管理员账号 (3-32 位字母/数字/._-)</label>
+                <input id="cred-username" class="input mono" required minlength="3" maxlength="32" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="pwd-current">当前密码 (验证身份) *</label>
+                <input id="pwd-current" type="password" class="input" required />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="field-label" for="pwd-new">新密码 (至少 8 位，不修改则留空)</label>
+                <input id="pwd-new" type="password" class="input" minlength="8" placeholder="留空表示保持原密码" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="pwd-confirm">确认新密码</label>
+                <input id="pwd-confirm" type="password" class="input" minlength="8" placeholder="再次输入新密码" />
+              </div>
+            </div>
+            <div id="password-form-error" class="form-error hidden"></div>
+            <div class="inline-actions">
+              <button type="submit" class="btn btn-primary">更新账号与密码</button>
+              <button type="button" id="btn-revoke-others" class="btn btn-secondary">
+                踢出其他会话 (<span id="session-count">1</span>)
+              </button>
+            </div>
+          </form>
+
+          <div class="settings-card">
+            <h3>登录限流与防爆破状态</h3>
+            <p class="muted">已启用多维度限流：单 IP 每分钟最多 8 次请求；15 分钟连续失败 5 次锁定 5 分钟，1 小时 10 次锁定 30 分钟，24 小时 15 次锁定 2 小时；同账号多 IP 爆破 12 次触发 15 分钟保护锁定。</p>
+            <div class="inline-actions">
+              <span class="pill-muted">近 24 小时失败尝试：<strong id="sec-failed-24h">0</strong></span>
+              <span class="pill-muted">当前锁定条目：<strong id="sec-active-locks">0</strong></span>
+              <button type="button" id="btn-clear-locks" class="btn btn-secondary btn-sm">解除全部锁定</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

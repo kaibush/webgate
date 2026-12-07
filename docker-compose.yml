@@ -1,0 +1,27 @@
+services:
+  webgate:
+    image: ghcr.io/kaibush/webgate:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: webgate
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: 18092
+      DATA_DIR: /app/data
+      CADDYFILE_PATH: /etc/caddy/Caddyfile
+      SELF_DOMAIN: hub.lvyrix.com
+      # Optional: set initial admin credentials on first run
+      # ADMIN_USERNAME: admin
+      # ADMIN_PASSWORD: your-strong-password
+    volumes:
+      - ./data:/app/data
+      - /etc/caddy:/etc/caddy:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

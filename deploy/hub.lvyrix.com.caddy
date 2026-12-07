@@ -1,0 +1,28 @@
+# Webgate portal (source: webgate/deploy/hub.lvyrix.com.caddy)
+# Internal certificate only (tls internal): NO public ACME issuance, so this
+# hostname is never published to Certificate Transparency (crt.sh) logs.
+# Cloudflare fronts this hostname in Full SSL/TLS mode, matching existing sites.
+hub.lvyrix.com {
+	tls internal
+	encode zstd gzip
+
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		-Server
+		-Via
+	}
+
+	@scanners path /.env* /.git* /wp-login.php /wp-admin* /xmlrpc.php /phpmyadmin* /admin.php /config.php*
+	respond @scanners 404
+
+	reverse_proxy 127.0.0.1:18092 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 60s
+		}
+	}
+}
