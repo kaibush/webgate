@@ -1,9 +1,6 @@
 services:
   webgate:
     image: ghcr.io/kaibush/webgate:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
     container_name: webgate
     restart: unless-stopped
     network_mode: host
