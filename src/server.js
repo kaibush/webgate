@@ -1115,12 +1115,8 @@ const PUBLIC_DIR = path.join(config.ROOT_DIR, 'public');
 app.use(
   express.static(PUBLIC_DIR, {
     etag: true,
-    setHeaders(res, filePath) {
-      if (filePath.endsWith('.html')) {
-        res.setHeader('Cache-Control', 'no-store');
-      } else {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
+    setHeaders(res) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     },
   })
 );
